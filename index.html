@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador 3D · Ley de Ohm y Reglas de Kirchhoff — Física II UPSE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0d1524; --panel:#142036; --panel2:#1b2a46; --line:#2b3d61;
+    --txt:#e8eefb; --muted:#9db2d6; --accent:#39c6ff; --ok:#3ddc84; --warn:#ffb454; --bad:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+  header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,#16233d,#111c31);
+    border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:15px;font-weight:700;margin:0;letter-spacing:.2px}
+  header .sub{font-size:12px;color:var(--muted)}
+  header .spacer{flex:1}
+  header button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;
+    padding:6px 12px;font-size:12px;cursor:pointer}
+  header button:hover{border-color:var(--accent)}
+  main{display:flex;height:calc(100vh - 57px)}
+  aside{width:342px;min-width:342px;background:var(--panel);border-right:1px solid var(--line);
+    overflow-y:auto;padding:12px 14px 30px}
+  section.view{flex:1;position:relative;min-width:0}
+  #scene{width:100%;height:100%;display:block}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 8px;font-weight:600}
+  .sc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .sc-btn{text-align:left;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:9px;
+    padding:8px;font-size:11.5px;cursor:pointer;line-height:1.35}
+  .sc-btn b{display:block;font-size:11px;color:var(--accent);margin-bottom:2px}
+  .sc-btn.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .slider-row{margin-bottom:10px}
+  .slider-row label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px}
+  .slider-row label .val{font-family:'IBM Plex Mono',monospace;color:var(--accent)}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;font-family:'IBM Plex Mono',monospace}
+  th:first-child,td:first-child{text-align:left;font-family:'Inter',sans-serif}
+  th{color:var(--muted);font-weight:600}
+  .kvl{font-size:11.5px;line-height:1.7}
+  .kvl b{color:var(--ok)}
+  .badge{position:absolute;top:14px;right:16px;padding:8px 14px;border-radius:10px;font-size:12.5px;font-weight:600;
+    background:#142036ee;border:1px solid var(--line);display:none}
+  .badge.ok{border-color:var(--ok);color:var(--ok)}
+  .badge.bad{border-color:var(--warn);color:var(--warn)}
+  #tooltip{position:absolute;pointer-events:none;display:none;background:#0b1322f2;border:1px solid var(--accent);
+    border-radius:9px;padding:8px 10px;font-size:11.5px;max-width:230px;z-index:10;line-height:1.55}
+  #tooltip .t{color:var(--accent);font-weight:700;margin-bottom:2px}
+  #tooltip .v{font-family:'IBM Plex Mono',monospace;color:var(--txt)}
+  .hint{position:absolute;bottom:12px;left:14px;font-size:11px;color:var(--muted);background:#0b1322b8;
+    padding:7px 11px;border-radius:9px;border:1px solid var(--line)}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .readout .r{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:11px}
+  .readout .r b{display:block;color:var(--muted);font-weight:500;margin-bottom:2px}
+  .readout .r span{font-family:'IBM Plex Mono',monospace;color:var(--accent);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ Simulador Interactivo 3D · Circuitos CC, Ley de Ohm y Reglas de Kirchhoff</h1>
+  <div class="sub">Física II · Facultad de Sistemas y Telecomunicaciones · UPSE</div>
+  <div class="spacer"></div>
+  <button id="btnReset">↺ Vista isométrica</button>
+</header>
+<main>
+  <aside>
+    <div class="card">
+      <h2>1 · Escenario del taller (Fase 1)</h2>
+      <div class="sc-grid" id="scGrid"></div>
+    </div>
+    <div class="card">
+      <h2>2 · Panel de control — parámetros físicos</h2>
+      <div id="sliders"></div>
+      <div id="s1read" class="readout" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h2>3 · Mediciones del simulador (motor MNA real)</h2>
+      <table id="resTable">
+        <thead><tr><th>Elemento</th><th>V (V)</th><th>I (A)</th><th>P (W)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>4 · Comprobación de Kirchhoff</h2>
+      <div class="kvl" id="kvl"></div>
+    </div>
+    <div class="card">
+      <h2>Motor físico</h2>
+      <div class="kvl" style="color:var(--muted)">
+        Solucionador matricial de nodos (MNA) + Ley de Ohm en JavaScript.
+        Las corrientes, tensiones y potencias se recalculan al mover cada deslizador;
+        las partículas fluyen con magnitud proporcional a |I| y sentido según el signo de I.
+      </div>
+    </div>
+  </aside>
+  <section class="view">
+    <canvas id="scene"></canvas>
+    <div class="badge" id="badge"></div>
+    <div id="tooltip"></div>
+    <div class="hint">Arrastrar: rotar · Rueda: zoom · Clic derecho: desplazar · Pase el cursor sobre un componente para inspeccionarlo (V, I, W)</div>
+  </section>
+</main>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================
+   MOTOR MATEMÁTICO REAL — Análisis Nodal Modificado (MNA)
+   y Ley de Ohm. Sin animaciones falsas: toda magnitud proviene
+   de resolver el sistema lineal del circuito.
+   ============================================================ */
+
+function gaussSolve(A, b){
+  const m = b.length;
+  const M = A.map((row,i)=>row.slice().concat([b[i]]));
+  for(let col=0; col<m; col++){
+    let piv = col;
+    for(let r=col+1;r<m;r++) if(Math.abs(M[r][col])>Math.abs(M[piv][col])) piv=r;
+    if(piv!==col){ const t=M[col]; M[col]=M[piv]; M[piv]=t; }
+    const p = M[col][col] || 1e-14;
+    for(let r=0;r<m;r++){
+      if(r===col) continue;
+      const f = M[r][col]/p;
+      for(let c=col;c<=m;c++) M[r][c] -= f*M[col][c];
+    }
+  }
+  const x = new Array(m);
+  for(let i=0;i<m;i++) x[i] = M[i][m]/(M[i][i]||1e-14);
+  return x;
+}
+
+// def: { nodes:n, resistors:[{key,a,b,R}], sources:[{key,a,b,V}] }
+function solveCircuit(def){
+  const n = def.nodes;
+  const ns = def.sources.length;
+  const m = (n-1) + ns;
+  const A = Array.from({length:m},()=>new Array(m).fill(0));
+  const b = new Array(m).fill(0);
+  const vi = i => i-1;
+  def.resistors.forEach(r=>{
+    const g = 1/r.R;
+    if(r.a!==0) A[vi(r.a)][vi(r.a)] += g;
+    if(r.b!==0) A[vi(r.b)][vi(r.b)] += g;
+    if(r.a!==0 && r.b!==0){ A[vi(r.a)][vi(r.b)] -= g; A[vi(r.b)][vi(r.a)] -= g; }
+  });
+  def.sources.forEach((s,k)=>{
+    const crow = (n-1)+k;
+    if(s.a!==0){ A[vi(s.a)][crow]+=1; A[crow][vi(s.a)]+=1; }
+    if(s.b!==0){ A[vi(s.b)][crow]-=1; A[crow][vi(s.b)]-=1; }
+    b[crow] = s.V;
+  });
+  const x = gaussSolve(A,b);
+  const V = [0];
+  for(let i=1;i<n;i++) V[i] = x[vi(i)];
+  // Isrc_MNA = corriente que entra al terminal +; corriente entregada = -Isrc_MNA
+  const IsrcMNA = def.sources.map((s,k)=>x[(n-1)+k]);
+  const branches = def.resistors.map(r=>{
+    const I = (V[r.a]-V[r.b])/r.R;          // sentido a -> b
+    return { key:r.key, a:r.a, b:r.b, R:r.R, I, Vr:V[r.a]-V[r.b], P:I*I*r.R };
+  });
+  const sources = def.sources.map((s,k)=>({
+    key:s.key, a:s.a, b:s.b, V:s.V,
+    Imna:IsrcMNA[k], Ientrega:-IsrcMNA[k], P:s.V*(-IsrcMNA[k])
+  }));
+  // --- Residuales de comprobación (Kirchhoff) ---
+  let kclMax = 0;
+  for(let nd=1; nd<n; nd++){
+    let sum = 0;
+    branches.forEach(br=>{
+      if(br.a===nd) sum += br.I;          // sale a->b
+      if(br.b===nd) sum -= br.I;
+    });
+    sources.forEach(s=>{
+      if(s.a===nd) sum -= s.Ientrega;     // la fuente INYECTA corriente al nodo (+)
+      if(s.b===nd) sum += s.Ientrega;
+    });
+    kclMax = Math.max(kclMax, Math.abs(sum));
+  }
+  return { V, branches, sources, kclMax };
+}
+
+/* ============================================================
+   DEFINICIÓN DE LOS 5 ESCENARIOS (Fase 1 del taller)
+   nodes: número de nodos físicos (0 = tierra)
+   pos:   posiciones 3D de cada nodo físico
+   ============================================================ */
+const SCENARIOS = [
+{
+  id:1, nombre:"Ley de Ohm y resistividad microscópica",
+  desc:"Conductor cilíndrico con fuente DC variable; flujo de cargas, calentamiento Joule y campo E.",
+  nodes:2,
+  pos:[[ -2.4,0.55,0 ],[ 2.4,0.55,0 ]],
+  sources:[{key:"e1",a:1,b:0,V:12, geo:[[2.4,0.30,-1.30],[-2.4,0.30,-1.30]]}],
+  resistors:[{key:"R1",a:1,b:0,R:10}],
+  params:[
+    {key:"e1",label:"Voltaje ε₁ (fuente DC)",min:0,max:24,step:0.5,unit:"V"},
+    {key:"R1",label:"Resistencia R del conductor",min:1,max:100,step:1,unit:"Ω"},
+    {key:"L", label:"Longitud L del conductor",min:0.5,max:2.0,step:0.05,unit:"m",geo:true},
+    {key:"A", label:"Sección transversal A",min:0.1,max:1.0,step:0.01,unit:"cm²",geo:true}
+  ],
+  type:"conductor"
+},
+{
+  id:2, nombre:"Serie · Divisor de voltaje (protoboard 3D)",
+  desc:"Fuente en serie con R₁, R₂, R₃; corriente constante y caídas Vi = I·Ri con multímetros 3D.",
+  nodes:4,
+  pos:[[ -3.2,0.5,2.0 ],[ -3.2,0.55,-1.6 ],[ 0,0.55,-1.6 ],[ 3.2,0.55,-1.6 ]],
+  sources:[{key:"e1",a:1,b:0,V:12, geo:[[-3.2,0.52,1.35],[-3.2,0.52,0.25]]}],
+  resistors:[
+    {key:"R1",a:1,b:2,R:10},
+    {key:"R2",a:2,b:3,R:20},
+    {key:"R3",a:3,b:0,R:30, skipRet:true, geo:[[ 3.2,0.55,-1.6 ],[ 3.2,0.5,1.35 ]]}
+  ],
+  shorts:[{from:3,to:0,geo:[[3.2,0.5,1.35],[-3.2,0.5,2.0]],ref:"e1"}],
+  loops:[{name:"Malla única",steps:[[0,1],[1,2],[2,3],[3,0]]}],
+  params:[
+    {key:"e1",label:"Voltaje ε₁",min:0,max:24,step:0.5,unit:"V"},
+    {key:"R1",label:"R₁",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R2",label:"R₂",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R3",label:"R₃",min:1,max:100,step:1,unit:"Ω"}
+  ]
+},
+{
+  id:3, nombre:"Paralelo · Divisor de corriente (PCB 3D)",
+  desc:"Tres ramas en paralelo; conservación de corriente y reparto inversamente proporcional a R.",
+  nodes:2,
+  pos:[[ 0,0.5,2.0 ],[ 0,0.55,-2.0 ]],
+  sources:[{key:"e1",a:1,b:0,V:12, geo:[[-3.2,0.55,-1.6],[-3.2,0.5,1.6]]}],
+  resistors:[
+    {key:"R1",a:1,b:0,R:10, geo:[[-1.6,0.55,-2.0],[-1.6,0.5,2.0]]},
+    {key:"R2",a:1,b:0,R:20, geo:[[ 0,0.55,-2.0],[ 0,0.5,2.0]]},
+    {key:"R3",a:1,b:0,R:30, geo:[[ 1.6,0.55,-2.0],[ 1.6,0.5,2.0]]}
+  ],
+  rails:[[[-1.6,0.55,-2.0],[1.6,0.55,-2.0]],[[-1.6,0.5,2.0],[1.6,0.5,2.0]]],
+  loops:[{name:"Malla R₁",steps:[[0,1],[1,0]]},{name:"Malla R₂",steps:[[0,1],[1,0]]}],
+  params:[
+    {key:"e1",label:"Voltaje ε₁",min:0,max:24,step:0.5,unit:"V"},
+    {key:"R1",label:"R₁",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R2",label:"R₂",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R3",label:"R₃",min:1,max:100,step:1,unit:"Ω"}
+  ]
+},
+{
+  id:4, nombre:"Mixto · 2 mallas y 2 fuentes (Kirchhoff)",
+  desc:"Dos mallas con ε₁, ε₂ y R₁…R₄; solucionador nodal + reglas de nodos y mallas en tiempo real.",
+  nodes:5,
+  pos:[[ -3.4,0.5,1.8 ],[ -3.4,0.55,-1.6 ],[ 0,0.55,-1.6 ],[ 3.4,0.55,-1.6 ],[ 3.4,0.5,1.8 ]],
+  sources:[
+    {key:"e1",a:1,b:0,V:12, geo:[[-3.4,0.52,1.55],[-3.4,0.52,0.35]]},
+    {key:"e2",a:4,b:0,V:6,  geo:[[3.2,0.5,1.8],[0.1,0.5,1.8]]}
+  ],
+  resistors:[
+    {key:"R1",a:1,b:2,R:10},
+    {key:"R4",a:2,b:0,R:15, skipRet:true, geo:[[0,0.55,-1.6],[0,0.5,1.8]]},
+    {key:"R2",a:2,b:3,R:20},
+    {key:"R3",a:3,b:4,R:30, skipRet:true, geo:[[3.4,0.55,-1.6],[3.4,0.5,1.8]]}
+  ],
+  rails:[[[-3.4,0.5,1.8],[0.1,0.5,1.8]]],
+  loops:[
+    {name:"Malla 1",steps:[[0,1],[1,2],[2,0]]},
+    {name:"Malla 2",steps:[[0,4],[4,3],[3,2],[2,0]]}
+  ],
+  meshArrows:[{key:"I1",edge:"R1",dir:1,text:"I₁"},{key:"I2",edge:"R3",dir:1,text:"I₂"}],
+  params:[
+    {key:"e1",label:"Voltaje ε₁",min:0,max:24,step:0.5,unit:"V"},
+    {key:"e2",label:"Voltaje ε₂ (puede ser negativo)",min:-12,max:12,step:0.5,unit:"V"},
+    {key:"R1",label:"R₁",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R2",label:"R₂",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R3",label:"R₃",min:1,max:100,step:1,unit:"Ω"},
+    {key:"R4",label:"R₄",min:1,max:100,step:1,unit:"Ω"}
+  ]
+},
+{
+  id:5, nombre:"Puente de Wheatstone (equilibrio 3D)",
+  desc:"Puente con galvanómetro; estado de equilibrio cuando R₁/R₂ = R₃/Rx; Ig → 0.",
+  nodes:4,
+  pos:[[ 0,0.5,2.0 ],[ 0,0.55,-2.0 ],[ -2.2,0.55,0 ],[ 2.2,0.55,0 ]],
+  sources:[{key:"e1",a:1,b:0,V:12, geo:[[-3.4,0.55,-1.4],[-3.4,0.5,1.4]]}],
+  resistors:[
+    {key:"R1",a:1,b:2,R:100, geo:[[0,0.55,-2.0],[-2.2,0.55,0]]},
+    {key:"R3",a:2,b:0,R:100, geo:[[-2.2,0.55,0],[0,0.5,2.0]]},
+    {key:"R2",a:1,b:3,R:100, geo:[[0,0.55,-2.0],[2.2,0.55,0]]},
+    {key:"Rx",a:3,b:0,R:100, geo:[[2.2,0.55,0],[0,0.5,2.0]]},
+    {key:"G", a:2,b:3,R:1000, galvo:true, geo:[[-2.2,0.55,0],[2.2,0.55,0]]}
+  ],
+  rails:[[[0,0.55,-2.0],[-3.4,0.55,-1.4]],[[0,0.5,2.0],[-3.4,0.5,1.4]]],
+  params:[
+    {key:"e1",label:"Voltaje ε₁",min:0,max:24,step:0.5,unit:"V"},
+    {key:"R1",label:"R₁",min:10,max:300,step:1,unit:"Ω"},
+    {key:"R2",label:"R₂",min:10,max:300,step:1,unit:"Ω"},
+    {key:"R3",label:"R₃",min:10,max:300,step:1,unit:"Ω"},
+    {key:"Rx",label:"Rx (resistencia desconocida)",min:10,max:300,step:1,unit:"Ω"}
+  ]
+}
+];
+
+/* ============================================================
+   ESCENA THREE.JS
+   ============================================================ */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = false;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1524);
+scene.fog = new THREE.Fog(0x0d1524, 14, 30);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+const CAM0 = new THREE.Vector3(5.2, 4.6, 7.4);
+camera.position.copy(CAM0);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0,0.4,0);
+
+scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x1a2436, 0.85));
+const dir = new THREE.DirectionalLight(0xffffff, 1.15);
+dir.position.set(5,9,6); scene.add(dir);
+const dir2 = new THREE.DirectionalLight(0x88aaff, 0.35);
+dir2.position.set(-6,4,-5); scene.add(dir2);
+
+const BOARD_COLORS = {1:0x8d99a8, 2:0xc9d3b4, 3:0x1d5c38, 4:0x8d99a8, 5:0x1d5c38};
+let world = null;           // grupo del escenario actual
+let particles = [];         // partículas de corriente
+let pickables = [];
+let state = null;
+let current = 3;            // escenario por defecto: mixto Kirchhoff
+const meshArrowRefs = [];
+
+/* ---------- utilidades de dibujo ---------- */
+const BAND = ["#1a1a1a","#7a4a21","#d22b2b","#e87722","#f2d13c","#2f9e44","#1f6fd6","#6d3fb0","#8a8f98","#c8ccd2"];
+function resistorBands(R){
+  const d = Math.max(0, Math.floor(Math.log10(R)));
+  const s1 = Math.floor(R/Math.pow(10,d));
+  const s2 = Math.floor(R/Math.pow(10,d-1))%10;
+  const mult = Math.max(0,d-1);
+  return [BAND[s1%10], BAND[s2%10], BAND[mult], BAND[9]];
+}
+function makeTextSprite(text, opts={}){
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = opts.bg || 'rgba(10,18,34,0.72)';
+  ctx.strokeStyle = opts.fg || '#39c6ff';
+  ctx.lineWidth = 3;
+  roundRect(ctx,4,10,248,76,14); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = opts.fg || '#e8eefb';
+  ctx.font = '600 34px Inter, sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(text,128,50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthTest:false}));
+  const s = opts.scale || 0.9;
+  sp.scale.set(s*2.2, s*0.82, 1);
+  return sp;
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function wireBetween(a,b,color=0x9a6230,r=0.022){
+  const va=new THREE.Vector3(...a), vb=new THREE.Vector3(...b);
+  const len=va.distanceTo(vb);
+  if(len<0.03) return new THREE.Group();
+  const geo=new THREE.CylinderGeometry(r,r,len,10);
+  const mat=new THREE.MeshStandardMaterial({color, roughness:0.55, metalness:0.55});
+  const m=new THREE.Mesh(geo,mat);
+  m.position.copy(va).add(vb).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), vb.clone().sub(va).normalize());
+  return m;
+}
+function nodeSphere(p,label){
+  const g=new THREE.Group();
+  const s=new THREE.Mesh(new THREE.SphereGeometry(0.075,18,14),
+    new THREE.MeshStandardMaterial({color:0xd8dee9, metalness:0.8, roughness:0.3}));
+  g.add(s);
+  const sp=makeTextSprite(label,{scale:0.34,fg:'#ffd166'});
+  sp.position.set(0,0.28,0); g.add(sp);
+  g.position.set(...p);
+  return g;
+}
+
+/* ---------- construye un resistor con bandas de color reales ---------- */
+function buildResistor(key,a,b,R,extra={}){
+  const g=new THREE.Group();
+  const va=new THREE.Vector3(...a), vb=new THREE.Vector3(...b);
+  const dirV=vb.clone().sub(va), len=dirV.length(), dirN=dirV.clone().normalize();
+  g.position.copy(va).add(vb).multiplyScalar(0.5);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dirN);
+
+  if(extra.galvo){
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,0.5,20),
+      new THREE.MeshStandardMaterial({color:0xf2f4f8, roughness:0.35}));
+    g.add(body);
+    const ring=new THREE.Mesh(new THREE.CylinderGeometry(0.166,0.166,0.05,20),
+      new THREE.MeshStandardMaterial({color:0x222222}));
+    ring.position.y=0.12; g.add(ring);
+    const sp=makeTextSprite("G",{scale:0.3,fg:'#ffd166'}); sp.position.y=0.34; g.add(sp);
+  } else {
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(0.095,0.095,0.5,18),
+      new THREE.MeshStandardMaterial({color:0xd9c9a3, roughness:0.6}));
+    g.add(body);
+    const bands=resistorBands(R);
+    const ys=[-0.17,-0.10,-0.03,0.16];
+    bands.forEach((col,i)=>{
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(0.098,0.098,0.038,18),
+        new THREE.MeshStandardMaterial({color:new THREE.Color(col), roughness:0.5}));
+      band.position.y=ys[i]; g.add(band);
+    });
+    // terminales
+    [-0.30,0.30].forEach(y=>{
+      const lead=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.14,8),
+        new THREE.MeshStandardMaterial({color:0xc8ccd2, metalness:0.8, roughness:0.3}));
+      lead.position.y=y; g.add(lead);
+    });
+    const sp=makeTextSprite(key,{scale:0.32}); sp.position.y=0.36; g.add(sp);
+    g.userData.bandBands=bands;
+  }
+  g.userData={kind:'resistor', key, va, vb, extra};
+  pickables.push(g);
+  return g;
+}
+
+function buildSource(key,a,b,V,geo){
+  const g=new THREE.Group();
+  const va=new THREE.Vector3(...geo[0]), vb=new THREE.Vector3(...geo[1]);
+  const dirV=vb.clone().sub(va), dirN=dirV.clone().normalize();
+  g.position.copy(va).add(vb).multiplyScalar(0.5);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dirN);
+  const box=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.5,0.24),
+    new THREE.MeshStandardMaterial({color:0x274069, roughness:0.4, metalness:0.25}));
+  g.add(box);
+  const capP=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.06,12),
+    new THREE.MeshStandardMaterial({color:0xff5252}));
+  capP.position.y=0.28; g.add(capP);
+  const capN=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.06,12),
+    new THREE.MeshStandardMaterial({color:0x2b2b2b}));
+  capN.position.y=-0.28; g.add(capN);
+  const sp=makeTextSprite("ε",{scale:0.32,fg:'#7ee0a3'}); sp.position.y=0.42; g.add(sp);
+  g.userData={kind:'source', key};
+  pickables.push(g);
+  return {group:g, geo:[va,vb], nodeA:a, nodeB:b};
+}
+
+/* ---------- partículas de corriente (sentido = signo de I) ---------- */
+function makeParticles(a,b,count=10){
+  const grp=new THREE.Group();
+  const arr=[];
+  for(let i=0;i<count;i++){
+    const m=new THREE.Mesh(new THREE.SphereGeometry(0.034,10,8),
+      new THREE.MeshStandardMaterial({color:0xffd166, emissive:0xffa63d, emissiveIntensity:0.7}));
+    m.userData.t=Math.random();
+    grp.add(m); arr.push(m);
+  }
+  grp.userData={a:new THREE.Vector3(...a), b:new THREE.Vector3(...b), parts:arr, I:0};
+  particles.push(grp);
+  return grp;
+}
+
+/* ---------- construcción completa del escenario ---------- */
+function disposeWorld(){
+  if(!world) return;
+  world.traverse(o=>{
+    if(o.geometry) o.geometry.dispose();
+    if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ if(m.map) m.map.dispose(); m.dispose(); }); }
+  });
+  scene.remove(world);
+  particles=[]; pickables=[]; meshArrowRefs.length=0;
+}
+
+function buildScenario(sc){
+  disposeWorld();
+  world=new THREE.Group();
+  const board=new THREE.Mesh(new THREE.BoxGeometry(10.4,0.12,6.4),
+    new THREE.MeshStandardMaterial({color:BOARD_COLORS[sc.id], roughness:0.85}));
+  board.position.y=-0.06; world.add(board);
+  const grid=new THREE.GridHelper(10.4,20,0x33456e,0x22304f);
+  grid.position.y=0.005; world.add(grid);
+
+  // nodos físicos
+  const nodeLabels=['0','A','B','C','D','E'];
+  sc.pos.forEach((p,i)=>{
+    world.add(nodeSphere(p, sc.id===5 ? ['B','T','L','R'][i] : nodeLabels[i]));
+  });
+
+  // rieles / cables visibles
+  (sc.rails||[]).forEach(r=>world.add(wireBetween(r[0],r[1],0x9a6230,0.026)));
+
+  // resistencias
+  sc.resistors.forEach(r=>{
+    const geo=r.geo || [sc.pos[r.a], sc.pos[r.b]];
+    const body=buildResistor(r.key, geo[0], geo[1], r.R, r);
+    world.add(body);
+    world.add(wireBetween(sc.pos[r.a], geo[0]));
+    if(!r.skipRet) world.add(wireBetween(geo[1], sc.pos[r.b]));
+    world.add(makeParticles(geo[0],geo[1], r.galvo?6:10));
+  });
+
+  // fuentes
+  sc.sources.forEach(s=>{
+    const geo=s.geo || [sc.pos[s.a], sc.pos[s.b]];
+    const sObj=buildSource(s.key, s.a, s.b, s.V, geo);
+    world.add(sObj.group);
+    world.add(wireBetween(sc.pos[s.a], geo[0]));
+    world.add(wireBetween(geo[1], sc.pos[s.b]));
+    world.add(makeParticles(geo[0],geo[1],10));
+  });
+
+  // cortocircuitos / cables de retorno (S2)
+  (sc.shorts||[]).forEach(sh=>{
+    world.add(wireBetween(sh.geo[0],sh.geo[1],0x9a6230,0.026));
+    world.add(makeParticles(sh.geo[0],sh.geo[1],12));
+  });
+
+  // flechas de sentido de malla (S4)
+  (sc.meshArrows||[]).forEach(ma=>{
+    const r=sc.resistors.find(x=>x.key===ma.edge);
+    const geo=r.geo || [sc.pos[r.a],sc.pos[r.b]];
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(0.07,0.22,12),
+      new THREE.MeshStandardMaterial({color: ma.key==='I1'?0x39c6ff:0xff8bd1, emissive: ma.key==='I1'?0x1c5f7a:0x7a2c5c, emissiveIntensity:0.5}));
+    const va=new THREE.Vector3(...geo[0]), vb=new THREE.Vector3(...geo[1]);
+    const mid=va.clone().add(vb).multiplyScalar(0.5); mid.y+=0.34;
+    cone.position.copy(mid);
+    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), vb.clone().sub(va).normalize().multiplyScalar(ma.dir));
+    world.add(cone);
+    const sp=makeTextSprite(ma.text,{scale:0.3,fg: ma.key==='I1'?'#39c6ff':'#ff8bd1'});
+    sp.position.copy(mid).add(new THREE.Vector3(0,0.26,0));
+    world.add(sp);
+    meshArrowRefs.push({cone, sp, edge:ma.edge});
+  });
+
+  // caso 1: flechas de campo eléctrico E sobre el conductor
+  if(sc.type==='conductor'){
+    for(let i=0;i<4;i++){
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(0.045,0.16,10),
+        new THREE.MeshStandardMaterial({color:0x7ee0a3, emissive:0x2c7a4d, emissiveIntensity:0.5}));
+      cone.position.set(-1.8+i*1.2, 0.86, 0);
+      cone.rotation.z=-Math.PI/2;
+      world.add(cone);
+    }
+  }
+
+  scene.add(world);
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+}
+
+/* ---------- actualización de la escena con el estado físico ---------- */
+function fmt(x,d=3){ if(!isFinite(x)) return '—'; return x.toFixed(d); }
+function updateScene(sc, st, params){
+  // 1) etiquetas y colores de resistencias
+  st.branches.forEach(br=>{
+    const grp=pickables.find(p=>p.userData.kind==='resistor' && p.userData.key===br.key);
+    if(!grp) return;
+    if(!grp.userData.extra.galvo){
+      const bands=resistorBands(br.R);
+      grp.children.forEach((c,i)=>{ if(i>=1 && i<=4 && c.material) c.material.color.set(bands[i-1]); });
+    }
+    const sp=grp.children.find(c=>c.isSprite);
+    if(sp && !grp.userData.extra.galvo){
+      sp.material.map.dispose();
+      const txt=`${br.key}  ${fmt(Math.abs(br.Vr),2)} V · ${fmt(Math.abs(br.I),2)} A`;
+      const c=sp.material.map.image; const ctx=c.getContext('2d');
+      ctx.clearRect(0,0,256,96);
+      ctx.fillStyle='rgba(10,18,34,0.72)'; ctx.strokeStyle='#39c6ff'; ctx.lineWidth=3;
+      roundRect(ctx,4,10,248,76,14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle='#e8eefb'; ctx.font='600 25px Inter, sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,128,50);
+      sp.material.map.needsUpdate=true;
+    }
+  });
+  // 2) fuente: etiqueta y partículas
+  st.sources.forEach(s=>{
+    const grp=pickables.find(p=>p.userData.kind==='source' && p.userData.key===s.key);
+    if(grp){
+      let sp=grp.children.find(c=>c.isSprite);
+      if(sp){ sp.material.map.dispose();
+        const c=sp.material.map.image, ctx=c.getContext('2d');
+        ctx.clearRect(0,0,256,96);
+        ctx.fillStyle='rgba(10,26,18,0.72)'; ctx.strokeStyle='#7ee0a3'; ctx.lineWidth=3;
+        roundRect(ctx,4,10,248,76,14); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='#e8eefb'; ctx.font='600 28px Inter, sans-serif';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(`${s.key}=${fmt(s.V,1)} V`,128,44);
+        ctx.fillStyle='#7ee0a3'; ctx.font='500 22px IBM Plex Mono, monospace';
+        ctx.fillText(`I=${fmt(s.Ientrega,3)} A`,128,72);
+        sp.material.map.needsUpdate=true;
+      }
+    }
+  });
+  // 3) velocidad/sentido de partículas
+  let idxB=0, idxS=0;
+  sc.resistors.forEach(r=>{
+    const grp=particles[idxB++]; if(!grp) return;
+    const br=st.branches.find(b=>b.key===r.key);
+    grp.userData.I = br ? br.I : 0;
+  });
+  sc.sources.forEach(s=>{
+    const grp=particles[idxB++]; if(!grp) return;
+    const sr=st.sources.find(x=>x.key===s.key);
+    grp.userData.I = sr ? sr.Ientrega : 0;
+  });
+  (sc.shorts||[]).forEach(()=>{ const grp=particles[idxB++]; if(grp) grp.userData.I = st.sources[0] ? st.sources[0].Ientrega : 0; });
+
+  // 4) conductor S1: color de calentamiento Joule + lectura microscópica
+  if(sc.type==='conductor'){
+    const br=st.branches[0];
+    const P=br.P;
+    const t=Math.min(1, P/ (24*24/1));
+    const grp=pickables.find(p=>p.userData.kind==='resistor');
+    if(grp && grp.children[0]){
+      const cold=new THREE.Color(0x2b6cb0), hot=new THREE.Color(0xe53e3e);
+      grp.children[0].material.color.copy(cold.lerp(hot,t));
+    }
+    const L=params.L, Acm2=params.A, A=Acm2*1e-4;
+    const E=params.e1/L, J=br.I/A, rho=br.R*A/L;
+    document.getElementById('s1read').style.display='grid';
+    document.getElementById('s1read').innerHTML=`
+      <div class="r"><b>Campo eléctrico E = V/L</b><span>${fmt(E,3)} V/m</span></div>
+      <div class="r"><b>Densidad de corriente J = I/A</b><span>${fmt(J,2)} A/m²</span></div>
+      <div class="r"><b>Resistividad ρ = R·A/L</b><span>${fmt(rho,5)} Ω·m</span></div>
+      <div class="r"><b>Potencia Joule P = I²R</b><span>${fmt(P,3)} W</span></div>`;
+  } else {
+    document.getElementById('s1read').style.display='none';
+  }
+
+  // 5) tabla de resultados
+  const tb=document.querySelector('#resTable tbody');
+  let html='';
+  st.sources.forEach(s=>{
+    html+=`<tr><td>${s.key} (fuente)</td><td>${fmt(s.V,3)}</td><td>${fmt(s.Ientrega,4)}</td><td>${fmt(s.P,4)}</td></tr>`;
+  });
+  st.branches.forEach(br=>{
+    html+=`<tr><td>${br.key}${br.key==='G'?' (galvanómetro)':''}</td><td>${fmt(Math.abs(br.Vr),4)}</td><td>${fmt(br.I,5)}</td><td>${fmt(br.P,5)}</td></tr>`;
+  });
+  const Pdis=st.branches.reduce((a,b)=>a+b.P,0);
+  const Pent=st.sources.reduce((a,s)=>a+Math.max(0,s.P),0);
+  html+=`<tr><td><b>Total</b></td><td>—</td><td>—</td><td><b>${fmt(Pdis,4)} W disip.</b></td></tr>`;
+  tb.innerHTML=html;
+
+  // 6) comprobación Kirchhoff (residuales ≈ 0)
+  let kvlHtml=`<div>· Residual KCL (ΣI por nodo, máx.): <b>${st.kclMax.toExponential(2)} A</b></div>`;
+  (sc.loops||[]).forEach(loop=>{
+    let res=0;
+    loop.steps.forEach(([fr,to])=>{ res += (st.V[to]-st.V[fr]); });
+    kvlHtml+=`<div>· ${loop.name}: ΣΔV = <b>${res.toExponential(2)} V</b></div>`;
+  });
+  kvlHtml+=`<div style="margin-top:6px;color:var(--muted)">Potencia entregada por fuentes: <span style="color:var(--accent);font-family:monospace">${fmt(Pent,4)} W</span></div>`;
+  document.getElementById('kvl').innerHTML=kvlHtml;
+
+  // 7) badge de equilibrio S5
+  const badge=document.getElementById('badge');
+  if(sc.id===5){
+    const g=st.branches.find(b=>b.key==='G');
+    badge.style.display='block';
+    if(Math.abs(g.I)<1e-6){ badge.className='badge ok'; badge.textContent='✔ EQUILIBRIO: Ig ≈ 0 (R₁/R₂ = R₃/Rx)'; }
+    else { badge.className='badge bad'; badge.textContent=`⚡ DESEQUILIBRIO: Ig = ${(g.I*1000).toFixed(3)} mA`; }
+  } else badge.style.display='none';
+
+  // 8) etiquetas I1/I2 de malla
+  meshArrowRefs.forEach(ma=>{
+    const br=st.branches.find(b=>b.key===ma.edge);
+    if(!br) return;
+    const c=br.I>=0?'#39c6ff':'#ff6b6b';
+    ma.sp.material.map.dispose();
+    const ctx=ma.sp.material.map.image.getContext('2d');
+    ctx.clearRect(0,0,256,96);
+    ctx.fillStyle='rgba(10,18,34,0.72)'; ctx.strokeStyle=c; ctx.lineWidth=3;
+    roundRect(ctx,4,10,248,76,14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=c; ctx.font='600 30px Inter, sans-serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(`${ma.edge==='R1'?'I₁':'I₂'} = ${fmt(br.I,3)} A`,128,50);
+    ma.sp.material.map.needsUpdate=true;
+    ma.cone.material.color.set(br.I>=0?(ma.edge==='R1'?0x39c6ff:0xff8bd1):0xff6b6b);
+  });
+}
+
+/* ---------- flujo de cómputo: sliders → solver → escena ---------- */
+function readParams(sc){
+  const p={};
+  sc.params.forEach(par=>{
+    const el=document.getElementById('sl-'+par.key);
+    p[par.key]=el?parseFloat(el.value):par.def;
+  });
+  return p;
+}
+function recompute(){
+  const sc=SCENARIOS[current];
+  const params=readParams(sc);
+  const def={
+    nodes:sc.nodes,
+    resistors:sc.resistors.map(r=>({key:r.key,a:r.a,b:r.b,R:params[r.key]??r.R})),
+    sources:sc.sources.map(s=>({key:s.key,a:s.a,b:s.b,V:params[s.key]??s.V}))
+  };
+  state=solveCircuit(def);
+  updateScene(sc,state,params);
+}
+
+/* ---------- panel de sliders y botones de escenario ---------- */
+const scGrid=document.getElementById('scGrid');
+SCENARIOS.forEach((sc,i)=>{
+  const b=document.createElement('button');
+  b.className='sc-btn'+(i===current?' active':'');
+  b.innerHTML=`<b>Escenario ${sc.id}</b>${sc.nombre}`;
+  b.onclick=()=>{ current=i; document.querySelectorAll('.sc-btn').forEach((x,k)=>x.classList.toggle('active',k===i)); setupScenario(); };
+  scGrid.appendChild(b);
+});
+function buildSliders(sc){
+  const box=document.getElementById('sliders');
+  box.innerHTML='';
+  sc.params.forEach(par=>{
+    const row=document.createElement('div'); row.className='slider-row';
+    const val=par.geo?(par.key==='L'?1:0.5):(par.key.startsWith('e')?(par.defV??par.min>=0?12:6):10);
+    row.innerHTML=`<label><span>${par.label}</span><span class="val" id="val-${par.key}"></span></label>
+      <input type="range" id="sl-${par.key}" min="${par.min}" max="${par.max}" step="${par.step}">`;
+    box.appendChild(row);
+    const el=row.querySelector('input');
+    const defVal = par.geo ? (par.key==='L'?1.0:0.5) : (sc.resistors.find(r=>r.key===par.key)?.R ?? sc.sources.find(s=>s.key===par.key)?.V ?? 10);
+    el.value=defVal;
+    const lab=row.querySelector('.val');
+    const paint=()=>{ lab.textContent=`${parseFloat(el.value).toFixed(par.step<1?2:0)} ${par.unit}`; };
+    el.addEventListener('input',()=>{ paint(); recompute(); });
+    paint();
+  });
+}
+function setupScenario(){
+  const sc=SCENARIOS[current];
+  buildScenario(sc);
+  buildSliders(sc);
+  recompute();
+}
+
+/* ---------- inspector con Raycasting ---------- */
+const ray=new THREE.Raycaster();
+const mouse=new THREE.Vector2();
+const tooltip=document.getElementById('tooltip');
+canvas.addEventListener('pointermove',ev=>{
+  const r=canvas.getBoundingClientRect();
+  mouse.x=((ev.clientX-r.left)/r.width)*2-1;
+  mouse.y=-((ev.clientY-r.top)/r.height)*2+1;
+  ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObjects(pickables,true);
+  if(!hits.length){ tooltip.style.display='none'; return; }
+  let o=hits[0].object;
+  while(o && !o.userData.kind) o=o.parent;
+  if(!o){ tooltip.style.display='none'; return; }
+  let d='';
+  if(o.userData.kind==='resistor'){
+    const br=state.branches.find(b=>b.key===o.userData.key);
+    if(br) d=`<div class="t">Resistencia ${br.key} = ${fmt(br.R,1)} Ω</div>
+      <div class="v">Voltaje: ${fmt(Math.abs(br.Vr),4)} V<br>Corriente: ${fmt(br.I,5)} A<br>Potencia: ${fmt(br.P,5)} W</div>`;
+  } else {
+    const s=state.sources.find(x=>x.key===o.userData.key);
+    if(s) d=`<div class="t">Fuente ${s.key}</div>
+      <div class="v">FEM: ${fmt(s.V,3)} V<br>Corriente entregada: ${fmt(s.Ientrega,5)} A<br>Potencia: ${fmt(s.P,5)} W ${s.P<0?'(absorbida)':''}</div>`;
+  }
+  tooltip.innerHTML=d;
+  tooltip.style.display='block';
+  tooltip.style.left=(ev.clientX-r.left+14)+'px';
+  tooltip.style.top=(ev.clientY-r.top+10)+'px';
+});
+canvas.addEventListener('pointerleave',()=>tooltip.style.display='none');
+
+document.getElementById('btnReset').onclick=()=>{ camera.position.copy(CAM0); controls.target.set(0,0.4,0); };
+
+/* ---------- bucle de render: partículas proporcionales a I ---------- */
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  particles.forEach(grp=>{
+    const I=grp.userData.I||0;
+    const speed=0.18+Math.abs(I)*2.4;
+    const dirS=I>=0?1:-1;
+    grp.userData.parts.forEach(p=>{
+      p.userData.t=(p.userData.t + dirS*speed*dt*0.12 + 1)%1;
+      p.position.lerpVectors(grp.userData.a, grp.userData.b, p.userData.t);
+      p.visible=Math.abs(I)>1e-4;
+      p.material.color.set(I>=0?0xffd166:0x6bb8ff);
+    });
+  });
+  controls.update();
+  renderer.render(scene,camera);
+}
+function resize(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize);
+
+setupScenario();
+resize();
+animate();
+</script>
+</body>
+</html>
